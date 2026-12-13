@@ -27,7 +27,7 @@ struct VerifiedLumeBundle: Hashable, Sendable {
 
 extension LumeBundle {
     /// Migrated #83/#86 policy for MVP-PLAN.md §3. No code execution, installer, XPC operation,
-    /// production activation or signature exception. The retained 0.5.3 pin remains rejected.
+    /// production activation or signature exception. No fallback to the rejected 0.5.3.
     func verify() throws(LumeVerificationError) -> VerifiedLumeBundle {
         guard let path = try? StorageProtection.path(url) else { throw .insecureBundleLayout }
         var info = stat()
@@ -40,7 +40,7 @@ extension LumeBundle {
             throw .infoPlistUnreadable
         }
         guard values["CFBundleIdentifier"] as? String == LumePin.bundleIdentifier else { throw .bundleIdentifierMismatch }
-        guard values["CFBundleShortVersionString"] as? String == LumePin.version.description else { throw .versionMismatch }
+        guard values["CFBundleShortVersionString"] as? String == LumePin.versionString else { throw .versionMismatch }
         guard values["CFBundleExecutable"] as? String == LumePin.executableName else { throw .executableNameMismatch }
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { throw .executableMissing }
 

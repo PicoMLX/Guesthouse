@@ -3,20 +3,39 @@ import Foundation
 /// Observed help advertisements only (MVP §§3–4), never provider/readiness or cleanup proof.
 /// The runtime must independently verify the executable and inspect every actual launch.
 public struct RuntimeProbeAdvertisement: Codable, Hashable, Sendable {
+    /// CLI declarations from run help only. These cannot establish that the options
+    /// work together or that the viewer respects them on reattachment (MVP §8).
+    public struct ConsoleOptions: Codable, Hashable, Sendable {
+        public let nativeDisplay: Bool
+        public let disableVNC: Bool
+        public let disableClipboard: Bool
+        public let disableAudio: Bool
+
+        public init(nativeDisplay: Bool, disableVNC: Bool, disableClipboard: Bool, disableAudio: Bool) {
+            self.nativeDisplay = nativeDisplay
+            self.disableVNC = disableVNC
+            self.disableClipboard = disableClipboard
+            self.disableAudio = disableAudio
+        }
+    }
+
     public let version: SemanticVersion
     public let unattendedTahoeAdvertised: Bool
     public let createRunAttachStorageAdvertised: Bool
     public let detachedRunAdvertised: Bool
     public let nativeAttachAdvertised: Bool
+    /// Older reports did not inspect console controls. Missing evidence stays unknown.
+    public let runConsoleOptions: ConsoleOptions?
 
     public init(version: SemanticVersion, unattendedTahoeAdvertised: Bool,
                 createRunAttachStorageAdvertised: Bool, detachedRunAdvertised: Bool,
-                nativeAttachAdvertised: Bool) {
+                nativeAttachAdvertised: Bool, runConsoleOptions: ConsoleOptions? = nil) {
         self.version = version
         self.unattendedTahoeAdvertised = unattendedTahoeAdvertised
         self.createRunAttachStorageAdvertised = createRunAttachStorageAdvertised
         self.detachedRunAdvertised = detachedRunAdvertised
         self.nativeAttachAdvertised = nativeAttachAdvertised
+        self.runConsoleOptions = runConsoleOptions
     }
 }
 

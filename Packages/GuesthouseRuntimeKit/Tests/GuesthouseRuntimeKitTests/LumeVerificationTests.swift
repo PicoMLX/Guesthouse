@@ -10,8 +10,10 @@ import Testing
     @Test(arguments: [
         ("CFBundleIdentifier", "private-untrusted-identifier", LumeVerificationError.bundleIdentifierMismatch),
         ("CFBundleShortVersionString", "private-untrusted-version", .versionMismatch),
-        ("CFBundleShortVersionString", "0.5.3.0", .versionMismatch),
-        ("CFBundleShortVersionString", "00.5.3", .versionMismatch),
+        ("CFBundleShortVersionString", "0.11.0.0", .versionMismatch),
+        ("CFBundleShortVersionString", "0.11", .versionMismatch),
+        ("CFBundleShortVersionString", "0.5.3", .versionMismatch),
+        ("CFBundleShortVersionString", "00.11.0", .versionMismatch),
         ("CFBundleExecutable", "private-untrusted-executable", .executableNameMismatch),
     ])
     func metadataRefusalsDoNotRetainDiscoveredText(_ sample: (String, String, LumeVerificationError)) throws {
@@ -131,7 +133,7 @@ import Testing
         }
         deinit { try? FileManager.default.removeItem(at: base) } // Only this private fixture.
         func metadata(changing key: String? = nil, to value: String = "") throws {
-            var fields = ["CFBundleIdentifier": LumePin.bundleIdentifier, "CFBundleShortVersionString": LumePin.version.description,
+            var fields = ["CFBundleIdentifier": LumePin.bundleIdentifier, "CFBundleShortVersionString": LumePin.versionString,
                           "CFBundleExecutable": LumePin.executableName, "CFBundlePackageType": "APPL"]
             if let key { fields[key] = value }
             try PropertyListSerialization.data(fromPropertyList: fields, format: .xml, options: 0).write(to: bundle.infoPlist)

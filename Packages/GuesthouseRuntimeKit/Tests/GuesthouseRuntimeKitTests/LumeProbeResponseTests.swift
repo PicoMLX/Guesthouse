@@ -22,7 +22,7 @@ import Testing
         // Real benign native fixtures exercise completion, not provider verification/launch.
         // No fabricated report, saved proof or verifier override grants settlement authority.
         func launch(_ owner: StateStore, command: LumeLaunchIntent.Command = .version,
-                    text: String = "0.5.3", executable: String = "/usr/bin/printf",
+                    text: String = LumePin.versionString, executable: String = "/usr/bin/printf",
                     arguments: [String]? = nil, observing: Bool = true,
                     limit: Int = 1 << 20, timeout: Duration = .seconds(5)) async throws -> LumeProbeLaunch {
             try await owner.withLumeLaunchIntent(command: command) { intent in
@@ -37,26 +37,64 @@ import Testing
         }
     }
 
-    @Test(arguments: ["0.5.3.0", "00.5.3", "0.6.0", "lume 0.5.3", "0.5.3\nsecret"])
+    @Test(arguments: ["0.11", "0.11.0.0", "00.11.0", "0.5.3", "0.6.0", "lume 0.11.0", "0.11.0\nsecret"])
     func versionRequiresTheExactPin(_ text: String) throws {
         #expect(throws: LumeProbeResponseFailure.self) { _ = try LumeProbeResponse.parse(Data(text.utf8), command: .version) }
-        #expect(try LumeProbeResponse.parse(Data(" 0.5.3\n".utf8), command: .version) == .version(LumePin.version))
+        #expect(try LumeProbeResponse.parse(Data(" 0.11.0\n".utf8), command: .version) == .version(LumePin.version))
     }
 
     @Test func helpFlagsAreAdvertisementsWithExactTokens() throws {
-        #expect(try LumeProbeResponse.parse(Data("--unattended (TAHOE) --storage=<path>".utf8), command: .createHelp)
+        #expect(try LumeProbeResponse.parse(Data("OPTIONS:\n  --unattended (TAHOE)\n  --storage=<path>".utf8), command: .createHelp)
             == .createHelp(unattendedTahoeAdvertised: true, storageAdvertised: true))
-        #expect(try LumeProbeResponse.parse(Data("--unattended-more tahoex --storage-more".utf8), command: .createHelp)
+        #expect(try LumeProbeResponse.parse(Data("OPTIONS:\n  --unattended-more tahoex\n  --storage-more".utf8), command: .createHelp)
             == .createHelp(unattendedTahoeAdvertised: false, storageAdvertised: false))
-        #expect(try LumeProbeResponse.parse(Data("--detach --storage --vnc disabled --vnc-port".utf8), command: .detachedRunHelp)
-            == .detachedRunHelp(detachAdvertised: true, storageAdvertised: true))
-        #expect(try LumeProbeResponse.parse(Data("--display NATIVE --storage".utf8), command: .attachHelp)
+        #expect(try LumeProbeResponse.parse(Data("OPTIONS:\n  --display NATIVE\n  --storage <storage>".utf8), command: .attachHelp)
             == .attachHelp(nativeDisplayAdvertised: true, storageAdvertised: true))
-        #expect(try LumeProbeResponse.parse(Data("--display-more supernative native2".utf8), command: .attachHelp)
+        #expect(try LumeProbeResponse.parse(Data("OPTIONS:\n  --display-more supernative native2".utf8), command: .attachHelp)
             == .attachHelp(nativeDisplayAdvertised: false, storageAdvertised: false))
     }
 
-    @Test(arguments: [Data(), Data([0xff]), Data("0.5.3\0".utf8), Data(repeating: 32, count: (1 << 20) + 1)])
+    @Test func wrappedRunDeclarationsKeepIndependentControls() throws {
+        let help = """
+        OPTIONS:
+          --display <display>     Viewer options include 'vnc',
+                                  'native' and 'none'.
+          --vnc <vnc>             Server policy (values: enabled,
+                                  disabled)
+          --detach                Run in the background
+          --storage <storage>
+          --no-clipboard-device   Omit clipboard sharing
+          --audio-device <audio>  Choose an audio device
+        """
+        #expect(try LumeProbeResponse.parse(Data(help.utf8), command: .detachedRunHelp)
+            == .detachedRunHelp(detachAdvertised: true, storageAdvertised: true,
+                console: .init(nativeDisplay: true, disableVNC: true, disableClipboard: true, disableAudio: false)))
+    }
+
+    @Test func usageExamplesAndOtherOptionsCannotAdvertiseConsoleProtections() throws {
+        let help = """
+        USAGE: run [--detach] [--storage <path>] [--no-clipboard-device]
+        OPTIONS:
+          --vnc <vnc>             enabled
+          --vnc-port <port>       ignored when disabled
+          --display <display>     vnc
+          --clipboard             native display conflicts with
+                                  --no-clipboard-device
+          --no-clipboard-device-extra
+          --no-audio-device
+        EXAMPLES:
+          --storage <storage>
+          --vnc disabled
+          --display native
+        """
+        #expect(try LumeProbeResponse.parse(Data(help.utf8), command: .detachedRunHelp)
+            == .detachedRunHelp(detachAdvertised: false, storageAdvertised: false,
+                console: .init(nativeDisplay: false, disableVNC: false, disableClipboard: false, disableAudio: true)))
+        #expect(try LumeProbeResponse.parse(Data(help.utf8), command: .attachHelp)
+            == .attachHelp(nativeDisplayAdvertised: false, storageAdvertised: false))
+    }
+
+    @Test(arguments: [Data(), Data([0xff]), Data("0.11.0\0".utf8), Data(repeating: 32, count: (1 << 20) + 1)])
     func invalidBytesAreNeverInterpreted(_ bytes: Data) {
         for command in LumeLaunchIntent.Command.allCases {
             #expect(throws: LumeProbeResponseFailure.invalidResponse) { _ = try LumeProbeResponse.parse(bytes, command: command) }
@@ -66,7 +104,7 @@ import Testing
     @Test(arguments: LumeLaunchIntent.Command.allCases)
     func actualCompletionSettlesBeforeSuccessAndExposesNoOutput(_ command: LumeLaunchIntent.Command) async throws {
         let f = try Fixture(), owner = try await f.fresh(), log = Mutex(DiagnosticLog())
-        let text = command == .version ? "0.5.3" : "secret=DO-NOT-EXPORT --unattended Tahoe --storage --detach --display native"
+        let text = command == .version ? LumePin.versionString : "secret=DO-NOT-EXPORT\nOPTIONS:\n  --unattended Tahoe\n  --storage\n  --detach\n  --display native"
         let launch = try await f.launch(owner, command: command, text: text)
         let pending = try Data(contentsOf: f.record)
         let value = try await owner.inspectLumeProbeResponse(launch) { event in log.withLock { $0.append(event) } }
@@ -87,7 +125,7 @@ import Testing
     @Test(arguments: ["bad-version", "truncated", "nonzero", "timeout", "ordinary"])
     func failuresPreserveIntentAndClosedDiagnosticAttribution(_ kind: String) async throws {
         let f = try Fixture(), owner = try await f.fresh(), log = Mutex(DiagnosticLog())
-        let launch = try await f.launch(owner, text: kind == "bad-version" ? "secret=DO-NOT-EXPORT" : "0.5.3",
+        let launch = try await f.launch(owner, text: kind == "bad-version" ? "secret=DO-NOT-EXPORT" : LumePin.versionString,
             executable: kind == "nonzero" ? "/usr/bin/false" : kind == "timeout" ? "/bin/sleep" : "/usr/bin/printf",
             arguments: kind == "nonzero" ? [] : kind == "timeout" ? ["30"] : nil,
             observing: kind != "ordinary", limit: kind == "truncated" ? 2 : 1 << 20,
@@ -152,7 +190,8 @@ import Testing
         int main(void) { pid_t pid = fork(); if (pid < 0) return 1;
             if (!pid) _exit(0); int status;
             if (waitpid(pid, &status, 0) != pid) return 2;
-            return write(1, "0.5.3", 5) == 5 ? 0 : 3; }
+            const char version[] = "\(LumePin.versionString)";
+            return write(1, version, sizeof(version)-1) == sizeof(version)-1 ? 0 : 3; }
         """.utf8).write(to: source)
         let build = try await ProcessRunner().run(ProcessInvocation(executable: URL(fileURLWithPath: "/usr/bin/clang"),
             arguments: ["-Wall", "-Wextra", "-Werror", source.path, "-o", executable.path]))

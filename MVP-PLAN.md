@@ -16,11 +16,15 @@ The first milestone is a thin GUI proof of the complete workflow, including the 
 
 ## 1. Define the smallest useful product
 
+**Give Codex its own Mac, with Xcode and an isolated workspace for your repositories.** The development Mac is where the agent edits and tests. The developer stays in Codex desktop to review and approve changes.
+
 The MVP is complete when a developer can use the GUI to create a development environment, import Xcode, sign in to GitHub and Codex, select an app repository plus sibling Swift packages, and open that workspace in Codex. Codex must then edit both repositories, build and test inside the VM, and produce a draft PR in each changed repository. A cold reboot must not require repeating setup.
 
 Phase zero must also resolve whether the tested Codex connection supports interactive guest-app verification. Record the selected scope before the complete-path run: either a demonstrated macOS/Simulator observation-and-action loop or an explicit build/test-only first release with GUI automation shown as unavailable. This decision does not waive any existing gate. Product implementation follows that recorded scope; SSH success alone never establishes GUI automation.
 
 Use the existing Codex desktop experience for conversations, code review, and agent approvals. Guesthouse owns the environment and workspace setup. This division keeps the product useful without recreating an editor. This document calls the host application “Codex desktop”; follow the installed application's supported connection UI, which current OpenAI documentation describes within the ChatGPT desktop app.
+
+For the Lume evaluation, prefer a provider-owned native window that the developer can close and reopen during a build. Require isolation across initial display and every reopen, including clipboard, file sharing and network listeners (§§3–4, 8, 10). Keep console access unavailable while the [candidate's behavior](docs/research/native-console.md) conflicts with these requirements. The historical Tart procedures below remain reference material.
 
 ### Initial scope
 
