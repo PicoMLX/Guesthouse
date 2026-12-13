@@ -25,14 +25,16 @@ import Testing
                     text: String = LumePin.versionString, executable: String = "/usr/bin/printf",
                     arguments: [String]? = nil, observing: Bool = true,
                     limit: Int = 1 << 20, timeout: Duration = .seconds(5)) async throws -> LumeProbeLaunch {
-            try await owner.withLumeLaunchIntent(command: command) { intent in
+            try await owner.prepareLumeProbeConfiguration()
+            let settings = try RuntimeStorage(existingRoot: root).lumeProbeContext().settings
+            return try await owner.withLumeLaunchIntent(command: command) { intent in
                 var invocation = ProcessInvocation(executable: URL(fileURLWithPath: executable), arguments: arguments ?? ["%s", text])
                 invocation.observation = observing ? .forkHistory : .ordinary
                 invocation.capturing = [.stdout]; invocation.maximumOutputBytes = limit
                 invocation.timeout = timeout; invocation.terminationGracePeriod = .zero
                 let run = try await ProcessRunner().run(invocation, runID: intent.attemptID)
                 try await owner.attachOwnedLumeChild(run.ownedChild, to: intent)
-                return LumeProbeLaunch(intent: intent, run: run)
+                return LumeProbeLaunch(intent: intent, run: run, settings: settings)
             }
         }
     }
@@ -144,6 +146,25 @@ import Testing
         await owner.close()
     }
 
+    @Test func identicalReplacementAfterLaunchRetainsIntentEvenWithValidOutput() async throws {
+        let f = try Fixture(), owner = try await f.fresh()
+        let launch = try await f.launch(owner, command: .attachHelp, text: "OPTIONS:\n  --display native")
+        let file = f.root.appending(path: "state/lume-xdg/lume/config.yaml")
+        let bytes = try Data(contentsOf: file)
+        try bytes.write(to: file, options: .atomic)
+        try #require(chmod(file.path, 0o600) == 0)
+        let storage = try RuntimeStorage(existingRoot: f.root)
+        #expect(try storage.lumeProbeContext().settings != launch.settings)
+        #expect(throws: StorageFailure.protectionDrift) {
+            _ = try LumeProbeInvocation.make(executable: URL(fileURLWithPath: "/unused"), command: .attachHelp,
+                                             storage: storage, settings: launch.settings)
+        }
+        await #expect(throws: StorageFailure.protectionDrift) { _ = try await owner.inspectLumeProbeResponse(launch) }
+        #expect(try f.saved().intent == launch.intent)
+        #expect(await owner.inspectRuntime().failure == .inspectionRequired)
+        await owner.close()
+    }
+
     @Test func cancellationRetainsTheActualOwnerAndNeverReportsConfirmedCancellation() async throws {
         let f = try Fixture(), owner = try await f.fresh(), log = Mutex(DiagnosticLog())
         let launch = try await f.launch(owner, executable: "/bin/sleep", arguments: ["30"])
@@ -168,7 +189,8 @@ import Testing
         let f = try Fixture(), owner = try await f.fresh(), log = Mutex(DiagnosticLog())
         let launch = try await f.launch(owner)
         let other = try await ProcessRunner().run(ProcessInvocation(executable: URL(fileURLWithPath: "/usr/bin/true")), runID: launch.intent.attemptID)
-        let forged = LumeProbeLaunch(intent: launch.intent, run: other), before = try Data(contentsOf: f.record)
+        let forged = LumeProbeLaunch(intent: launch.intent, run: other, settings: launch.settings)
+        let before = try Data(contentsOf: f.record)
         await #expect(throws: LumeLaunchOwnershipFailure.inspectionRequired) {
             _ = try await owner.inspectLumeProbeResponse(forged) { event in log.withLock { $0.append(event) } }
         }

@@ -93,10 +93,10 @@ scheduled before synchronous return, even if the facade is dropped.
 
 The only options are version and create/detached-run/attach help, with no stdin,
 five-second timeout, one-second termination grace and bounded stdout. Strict
-verification and separate execution approval precede launch intent. The approved
-digest set is empty pending containment review. No provider, installer,
-wrapper, or VM is activated, and no metadata is cleared automatically on return,
-timeout, cancellation or a delivered signal.
+verification and separate execution approval precede launch intent. Only the
+[reviewed Debug diagnostic](runtime-inspection.md) may execute the four commands.
+Each launch retains the verified settings file version until inspection. Changed
+settings, timeout, cancellation and signals cannot clear the launch record.
 
 `inspectLumeProbeResponse` explicitly completes an already owned fixed launch. It
 matches the protected record, current epoch and exact live child before waiting,

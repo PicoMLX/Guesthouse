@@ -240,13 +240,22 @@ import XPC
         #expect(try await next(fixture.request(try message(.current))) == .runtimeVersion(version))
     }
 
-    @Test func inspectionPinCannotAuthorizeExecution() async {
-        let report = await LumeProbeReporting.capture { _ in
+    @Test func inspectionPinAloneCannotAuthorizeExecution() throws {
+        let tag = "lume-v0.11.0"
+        let digest = "a2b258329be59b06f27483d0b6d46abae6c879cd110a22e29be488a672c400cb"
+        let hash = "7663151d89be72c7758eeef25d1b9487f2c51427"
+        #expect(LumeProbeExecutionPolicy.reviewed(tag: tag, executable: digest, codeDirectory: hash))
+        #expect(!LumeProbeExecutionPolicy.reviewed(tag: "lume-v0.5.3", executable: digest, codeDirectory: hash))
+        #expect(!LumeProbeExecutionPolicy.reviewed(tag: tag, executable: hash, codeDirectory: hash))
+        #expect(!LumeProbeExecutionPolicy.reviewed(tag: tag, executable: digest, codeDirectory: digest))
+        #if DEBUG
+        if LumePin.releaseTag == tag {
             try LumeProbeExecutionPolicy.requireApproval()
-            Issue.record("An inspection pin granted execution authority")
-            throw LumeVerificationError.bundleMissing
+            return
         }
-        #expect(report == RuntimeProbeReport(failure: .executionHeld, diagnostics: []))
+        #endif
+        #expect(throws: RuntimeProbeFailure.executionHeld) { try LumeProbeExecutionPolicy.requireApproval() }
+        #expect(LumeProbeReporting.classify(RuntimeProbeFailure.executionHeld) == .executionHeld)
     }
 
     @Test(arguments: [false, true])

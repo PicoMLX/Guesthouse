@@ -10,7 +10,7 @@ struct RuntimeInspectionView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Lume candidate").font(.headline)
-            Text("Guesthouse prepares private settings folders and checks the installed app’s identity. This check cannot start a development Mac.")
+            Text("Guesthouse verifies the installed app and runs version and help commands with private settings only for an approved build. No development Mac starts.")
                 .foregroundStyle(.secondary)
             if !storageLoaded {
                 Text("Prepare storage if needed, then check the runtime connection again.")

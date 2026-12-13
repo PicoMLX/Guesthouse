@@ -42,7 +42,8 @@ import Testing
         try await f.owner.prepareLumeProbeConfiguration()
         // Pure options only: this URL is never executed or treated as verified authority.
         let executable = URL(fileURLWithPath: "/unused-options-fixture")
-        let options = try LumeProbeInvocation.make(executable: executable, command: command, storage: f.storage)
+        let options = try LumeProbeInvocation.make(executable: executable, command: command, storage: f.storage,
+                                                   settings: f.storage.lumeProbeContext().settings)
         let expected: [LumeLaunchIntent.Command: [String]] = [
             .version: ["--version"], .createHelp: ["create", "--help"],
             .detachedRunHelp: ["run", "--detach", "--help"], .attachHelp: ["attach", "--help"],
