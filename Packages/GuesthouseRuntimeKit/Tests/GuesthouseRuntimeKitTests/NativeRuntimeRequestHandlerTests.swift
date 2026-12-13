@@ -229,7 +229,7 @@ import XPC
         #expect(try await next(fixture.request(try message(.current))) == .runtimeVersion(version))
     }
 
-    @Test func nativeProductionProbeRefusalDoesNotScheduleWorkOrChangeVersionQuery() async throws {
+    @Test func missingServiceOwnerRefusesProbeWithoutChangingVersionQuery() async throws {
         let fixture = try Fixture(productionPlan: true)
         defer { fixture.cancel() }
         let bytes = try JSONEncoder().encode(RuntimeRequestEnvelope(request: .probeRuntime))
@@ -238,6 +238,68 @@ import XPC
         #expect(fixture.executor.pending.withLock { $0.isEmpty })
         #expect(!fixture.trace.steps.withLock { $0.contains(.probed) })
         #expect(try await next(fixture.request(try message(.current))) == .runtimeVersion(version))
+    }
+
+    @Test func inspectionPinCannotAuthorizeExecution() async {
+        let report = await LumeProbeReporting.capture { _ in
+            try LumeProbeExecutionPolicy.requireApproval()
+            Issue.record("An inspection pin granted execution authority")
+            throw LumeVerificationError.bundleMissing
+        }
+        #expect(report == RuntimeProbeReport(failure: .executionHeld, diagnostics: []))
+    }
+
+    @Test(arguments: [false, true])
+    func nativeProbeIsExclusiveAndRefusalCancelsQueuedPreparation(refuse: Bool) async throws {
+        let base = FileManager.default.temporaryDirectory.appending(path: "guesthouse-inspection-\(UUID())")
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appending(path: "Guesthouse")
+        let store = try await StateStore.createFresh(root: { root })
+        let loader = RuntimeStateLoader(open: { store })
+        let activity = Mutex<[Int]>([])
+        let (ended, signal) = AsyncThrowingStream<Bool, any Error>.makeStream()
+        defer { signal.finish() }
+        let supervisor = OperationSupervisor(begin: { activity.withLock { $0.append(1) } }, finish: {
+            activity.withLock { $0.append(-1) }
+            signal.yield(true)
+        })
+        let first = try Fixture(productionPlan: true, runtimeState: loader, supervisor: supervisor)
+        let second = try Fixture(productionPlan: true, runtimeState: loader, supervisor: supervisor)
+        let denied = try Fixture(authorized: false, productionPlan: true, runtimeState: loader, supervisor: supervisor)
+        defer { first.cancel(); second.cancel(); denied.cancel() }
+        let bytes = try JSONEncoder().encode(RuntimeRequestEnvelope(request: .probeRuntime))
+        let frame = try RawRuntimeFrame.encode(bytes, protocolVersion: Int64(RuntimeProtocolVersion.current.rawValue))
+        #expect(try await next(second.request(frame)) == .runtimeProbe(.init(failure: .storageUnavailable, diagnostics: [])))
+        await loader.load()
+        try #require(loader.status == .loaded)
+        #expect(failure(try await next(denied.request(frame))) == .unauthorizedCaller)
+        #expect(activity.withLock { $0.isEmpty })
+        let storage = try RuntimeStorage(existingRoot: root)
+        let response = try await LumeRuntimeCoordinator.shared.withExclusiveAccess(for: storage) {
+            let frame = try RawRuntimeFrame.encode(bytes, protocolVersion: Int64(RuntimeProtocolVersion.current.rawValue))
+            let response = first.request(frame)
+            _ = try await next(first.processed)
+            #expect(activity.withLock { $0 } == [1])
+            #expect(loader.reserveSetup() == nil)
+            #expect(failure(try await next(second.request(frame))) == .invalidRequest(.tooManyInFlight))
+            if refuse {
+                let expected = GuesthouseError.protocolMismatch(client: 99, service: RuntimeProtocolVersion.current.rawValue)
+                #expect(failure(try await next(first.request(try message(.foreignHeader)))) == expected)
+                // The canceled probe must settle even while the lease remains occupied.
+                #expect(failure(try await next(response)) == expected)
+            }
+            return response
+        }
+        if !refuse {
+            #expect(try await next(response) == .runtimeProbe(.init(failure: .runtimeMissing, diagnostics: [])))
+        }
+        _ = try await next(ended)
+        #expect(activity.withLock { $0 } == [1, -1])
+        #expect(FileManager.default.fileExists(atPath: root.appending(path: "state/lume-xdg/lume").path) == !refuse)
+        guard case .admitted(let claim) = loader.reserveProbe() else { Issue.record("Leaked probe slot"); return }
+        claim.release()
+        await store.close()
     }
 
     @Test func simultaneousNativeRepliesStayWithTheirRequests() async throws {

@@ -216,6 +216,44 @@ import Testing
     }
 }
 
+@Suite(.timeLimit(.minutes(1))) struct RuntimeProbeQueryTests {
+    static let held = RuntimeProbeReport(failure: .executionHeld, diagnostics: [])
+    static let cases: [(RuntimeEvent, RuntimeProbeQuery.Outcome)] = [
+        (.runtimeProbe(held), .report(held)),
+        (.failed(OperationID(), .invalidRequest(.tooManyInFlight)), .busy),
+        (.runtimeProbe(.init(failure: .timedOut, diagnostics: [])), .unconfirmed),
+        (.runtimeVersion(RuntimeVersionQueryTests.info), .unconfirmed),
+        (.accepted(OperationID()), .unconfirmed)
+    ]
+
+    @Test(arguments: cases)
+    func onlyAnOwningValidatedReportCanFinishInspection(event: RuntimeEvent, outcome: RuntimeProbeQuery.Outcome) async {
+        let session = QuerySession([.success(event)], expectedRequest: .probeRuntime)
+        defer { session.releaseReply() }
+        #expect(await RuntimeProbeQuery.perform(connect: { _, _ in session }, deadline: waitForCancellation) == outcome)
+        #expect(session.sends.withLock { $0 } == 1)
+        #expect(session.cancellations.withLock { $0 } == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func timeoutAndCancellationLeaveTheOutcomeUnknownWithoutReplay(cancel: Bool) async {
+        let (started, signal) = AsyncStream<Void>.makeStream()
+        let session = QuerySession([], expectedRequest: .probeRuntime, didSend: { signal.yield(()) })
+        defer { session.releaseReply(); signal.finish() }
+        let task = Task {
+            await RuntimeProbeQuery.perform(connect: { _, _ in session }, deadline: {
+                if cancel { try await waitForCancellation() }
+            })
+        }
+        for await _ in started { break }
+        if cancel { task.cancel() }
+        #expect(await task.value == .unconfirmed)
+        session.answerLate(.success(.runtimeProbe(Self.held)))
+        #expect(session.sends.withLock { $0 } == 1)
+        #expect(session.cancellations.withLock { $0 } == 1)
+    }
+}
+
 @Suite(.timeLimit(.minutes(1))) struct RuntimeStorageSetupTests {
     @Test(arguments: RuntimeSavedStateStatus.allCases)
     func onlySettledSetupSucceeds(status: RuntimeSavedStateStatus) async {
