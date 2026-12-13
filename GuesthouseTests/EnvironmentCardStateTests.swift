@@ -20,6 +20,7 @@ import Testing
             #expect(state.details.first { $0.label == "Accounts" }?.value == "Not checked")
             #expect(!EnvironmentCardState.Action.delete.primary && !EnvironmentCardState.Action.startFresh.primary)
             #expect(EnvironmentCardState.Action.stop.primary)
+            #expect(state.reason(for: .openConsole).contains("clipboard"))
             #expect(EnvironmentCardState.Action.startFresh.unavailableReason.contains("preserved"))
             #expect(!state.statusText.contains("Ready"))
         }

@@ -26,8 +26,12 @@ struct GuesthouseApp: App {
                 Button("Quit Guesthouse") { NSApp.terminate(nil) }.keyboardShortcut("q")
             }
         }
-        MenuBarExtra("Guesthouse", systemImage: "desktopcomputer") {
+        MenuBarExtra {
             GuesthouseMenu(model: model, quit: quit, delegate: delegate)
+        } label: {
+            let state = EnvironmentMenuState(model: model, quit: quit.flow)
+            Label(state.accessibilityLabel, systemImage: state.indicator.symbol)
+                .labelStyle(.iconOnly)
         }
     }
 }
@@ -57,7 +61,11 @@ private struct GuesthouseMenu: View {
     let model: AppModel, quit: QuitCoordinator, delegate: AppDelegate
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Text(model.environmentSummary)
+        let state = EnvironmentMenuState(model: model, quit: quit.flow)
+        Text(state.summary)
+        ForEach(state.rows) { row in
+            Text(verbatim: "\(row.name) — \(row.status.rawValue)")
+        }
         Divider()
         Button("Show Guesthouse") { delegate.presentMainWindow() }
         Button("Check environment") { model.checkEnvironments() }

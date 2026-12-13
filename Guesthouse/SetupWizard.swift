@@ -61,6 +61,17 @@ struct SetupWizardView: View {
                 }.frame(width: 190, alignment: .leading)
                 ScrollView {
                     if model.stage == .checkThisMac { HostPreflightView(model: model.host) }
+                    else if model.stage == .createDevelopmentMac {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Development Mac setup is paused").font(.headline)
+                            Text("This build can check your Mac and inspect Xcode. It cannot create a development Mac yet.")
+                            Label("Native console unavailable", systemImage: "lock")
+                                .font(.headline)
+                            Text("Reopening the Lume console can turn clipboard sharing back on. Guesthouse keeps the console closed to protect what you copy on this Mac.")
+                            Text("Choose Back to repeat the host checks or Close to return to Guesthouse. No virtual machine has been created or changed.")
+                                .foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     else {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(model.stage.title).font(.headline)
