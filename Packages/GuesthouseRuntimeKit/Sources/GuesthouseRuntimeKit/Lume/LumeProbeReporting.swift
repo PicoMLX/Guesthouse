@@ -4,10 +4,21 @@ import Synchronization
 /// A pin identifies the bundle for inspection. Only a separate containment review
 /// may authorize its exact executable for the four fixed commands (#82, MVP §3).
 enum LumeProbeExecutionPolicy {
-    private static let approvedDigests: Set<String> = []
+    // Independent of LumePin so a future pin change fails closed. This gate follows
+    // full bundle verification. It cannot supply a launch URL or a verified bundle.
+    static func reviewed(tag: String, executable: String, codeDirectory: String) -> Bool {
+        tag == "lume-v0.11.0" &&
+        executable == "a2b258329be59b06f27483d0b6d46abae6c879cd110a22e29be488a672c400cb" &&
+        codeDirectory == "7663151d89be72c7758eeef25d1b9487f2c51427"
+    }
 
     static func requireApproval() throws(RuntimeProbeFailure) {
-        guard approvedDigests.contains(LumePin.executableSHA256) else { throw .executionHeld }
+        #if DEBUG
+        guard reviewed(tag: LumePin.releaseTag, executable: LumePin.executableSHA256,
+                       codeDirectory: LumePin.codeDirectoryHash) else { throw .executionHeld }
+        #else
+        throw .executionHeld
+        #endif
     }
 }
 

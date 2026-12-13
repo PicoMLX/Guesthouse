@@ -107,23 +107,27 @@ struct RuntimeStorage: Sendable {
     func prepareLumeProbeConfiguration() throws {
         _ = try location(for: .vms)
         let state = try location(for: .state)
-        _ = try location(for: .staging)
+        let staging = try location(for: .staging)
         let xdg = state.appending(path: "lume-xdg")
         // Lume SettingsManager uses XDG_CONFIG_HOME/lume, not the XDG root itself.
         let configuration = xdg.appending(path: "lume")
-        // Inspect both existing entries before repairing either one's metadata. Keep each
-        // prepare's own rechecks; this preflight is not an atomic tree transaction.
-        for directory in [xdg, configuration] { try Self.preflight(directory) }
-        for directory in [xdg, configuration] {
+        let data = xdg.appending(path: "probe-data")
+        let settings = try LumeProbeSettings(configuration: configuration, data: data, cache: staging)
+        let directories = [xdg, configuration, data]
+        for directory in directories { try Self.preflight(directory) }
+        try settings.preflight()
+        for directory in directories {
             try Self.prepare(directory, excluded: false, backup: Self.writeBackupExclusion)
         }
+        try settings.prepare()
     }
 
-    /// Read-only, per-invocation observation; never prepares or repairs. A future bounded
-    /// probe must call this again immediately before launch while retaining its whole lease.
-    /// No inherited environment, HOME, PATH or GUI-supplied path/flag is included. Environment
-    /// selection alone does not prove containment or descendant quiescence; execution is held.
     func environmentForLumeProbe() throws -> [String: String] {
+        try lumeProbeContext().environment
+    }
+
+    /// Recheck at admission, immediately before spawn and before settlement under the lease.
+    func lumeProbeContext() throws -> (environment: [String: String], settings: StateFileVersion) {
         _ = try location(for: .vms)
         let state = try location(for: .state)
         let staging = try location(for: .staging)
@@ -131,12 +135,15 @@ struct RuntimeStorage: Sendable {
         let configuration = xdg.appending(path: "lume")
         try Self.verify(xdg, excluded: false)
         try Self.verify(configuration, excluded: false)
-        return [
+        let data = xdg.appending(path: "probe-data")
+        try Self.verify(data, excluded: false)
+        let version = try LumeProbeSettings(configuration: configuration, data: data, cache: staging).verify()
+        return ([
             "LUME_TELEMETRY_ENABLED": "false", "LUME_UPDATE_CHECK": "false",
             "TMPDIR": staging.path, "XDG_CONFIG_HOME": xdg.path,
             // Recognized by LumeReleaseChannel, not a VM/cache/telemetry-home override.
             "LUME_HOME": configuration.path,
-        ]
+        ], version)
     }
 
     private static func components(root: URL) -> [(URL, Bool)] {

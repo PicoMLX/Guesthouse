@@ -4,6 +4,7 @@ import Foundation
 struct LumeProbeLaunch: Sendable {
     let intent: LumeLaunchIntent
     let run: ProcessRun
+    let settings: StateFileVersion
 }
 
 /// Fixed introspection policy retained from #84. Constructing options grants no executable
@@ -11,7 +12,9 @@ struct LumeProbeLaunch: Sendable {
 /// Never accepts GUI paths/flags, VM operations, an inherited environment or raw diagnostics.
 enum LumeProbeInvocation {
     static func make(executable: URL, command: LumeLaunchIntent.Command,
-                     storage: RuntimeStorage) throws -> ProcessInvocation {
+                     storage: RuntimeStorage, settings: StateFileVersion) throws -> ProcessInvocation {
+        let context = try storage.lumeProbeContext()
+        guard context.settings == settings else { throw StorageFailure.protectionDrift }
         let arguments: [String]
         switch command {
         case .version: arguments = ["--version"]
@@ -20,7 +23,7 @@ enum LumeProbeInvocation {
         case .attachHelp: arguments = ["attach", "--help"]
         }
         return ProcessInvocation(executable: executable, arguments: arguments,
-            environment: try storage.environmentForLumeProbe(), currentDirectory: try storage.location(for: .staging),
+            environment: context.environment, currentDirectory: try storage.location(for: .staging),
             timeout: .seconds(5), terminationGracePeriod: .seconds(1), maximumOutputBytes: 1 << 20,
             capturing: [.stdout], observation: .forkHistory)
     }

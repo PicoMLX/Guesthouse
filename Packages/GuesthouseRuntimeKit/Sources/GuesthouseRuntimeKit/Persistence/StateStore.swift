@@ -168,7 +168,7 @@ public actor StateStore {
         _ = try requireLumeAvailability(anchor)
         guard lumeOwnedChild == nil else { throw LumeLaunchOwnershipFailure.inspectionRequired }
         let storage = try anchor.verifiedProbeStorage()
-        _ = try storage.environmentForLumeProbe()
+        let settings = try storage.lumeProbeContext().settings
         guard let bundle = try LumeBundle.locate(in: storage) else { throw LumeVerificationError.bundleMissing }
         let verified = try bundle.verify() // Precheck refusal creates no launch intent/effects.
         try Task.checkCancellation()
@@ -178,7 +178,9 @@ public actor StateStore {
         // Publication may have taken time. Repeat the complete strict/coherence gate and
         // writable-path checks immediately before the same synchronous spawner, under lease.
         let current = try verified.reverified(in: storage)
-        let invocation = try LumeProbeInvocation.make(executable: current.executable, command: command, storage: storage)
+        let invocation = try LumeProbeInvocation.make(executable: current.executable, command: command,
+                                                      storage: storage, settings: settings)
+        try Task.checkCancellation()
         let spawned = try ProcessRunner().spawn(invocation, runID: intent.attemptID)
         do { try attachOwnedLumeChild(spawned.run.ownedChild, to: intent) }
         catch {
@@ -189,7 +191,7 @@ public actor StateStore {
             Task { await run.terminate(gracePeriod: .seconds(1)) }
             throw error
         }
-        return LumeProbeLaunch(intent: intent, run: spawned.run)
+        return LumeProbeLaunch(intent: intent, run: spawned.run, settings: settings)
     }
 
     /// Explicit completion of an already owned fixed launch. No executable/flags are accepted,
@@ -234,6 +236,12 @@ public actor StateStore {
             try requireOwnedLumeProbe(launch) // close/root/receipt may have changed during the wait.
             let output = await launch.run.takeOutput()
             let value = try LumeProbeResponse.checked(report, output: output, command: launch.intent.command)
+            // Refuse changed settings even on the final help response. Retain the receipt.
+            guard let anchor else { throw StateStoreError.fileUnreadable(name: .stateDirectory) }
+            let storage = try anchor.verifiedProbeStorage()
+            guard try storage.lumeProbeContext().settings == launch.settings else {
+                throw StorageFailure.protectionDrift
+            }
             try settleOwnedLumeLaunch(launch.intent)
             emit(.succeeded)
             return value

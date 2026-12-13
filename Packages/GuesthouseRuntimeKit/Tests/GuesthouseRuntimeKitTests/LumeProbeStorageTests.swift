@@ -53,18 +53,26 @@ import Testing
         ])
         #expect(environment["HOME"] == nil && environment["PATH"] == nil)
         try StorageProtection.verify(fixture.configuration)
+        let settings = fixture.configuration.appending(path: "lume/config.yaml")
+        let values = try String(contentsOf: settings, encoding: .utf8)
+        #expect(values.contains("telemetryEnabled: false\n") && values.contains("cachingEnabled: false\n"))
+        #expect(values.contains("cacheDirectory: \"\(fixture.root.path)/staging\""))
+        #expect(values.contains("path: \"\(fixture.configuration.path)/probe-data\""))
+        #expect(!values.contains("~") && !values.contains(fixture.root.appending(path: "vms").path))
+        let first = try fixture.storage.lumeProbeContext()
         #expect(try fixture.configuration.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == false)
         let identity = StateFileIdentity(try StorageProtection.structure(fixture.configuration))
         let saved = fixture.configuration.appending(path: "saved-config")
         try Data("keep configuration".utf8).write(to: saved)
         try await owner.prepareLumeProbeConfiguration()
+        #expect(try fixture.storage.lumeProbeContext().settings == first.settings)
         #expect(StateFileIdentity(try StorageProtection.structure(fixture.configuration)) == identity)
         #expect(try Data(contentsOf: saved) == Data("keep configuration".utf8))
         #expect(try Data(contentsOf: disk) == Data("saved work".utf8))
         await owner.close()
     }
 
-    @Test(arguments: ["", "vms", "state", "state/lume-xdg", "state/lume-xdg/lume", "staging"], [false, true])
+    @Test(arguments: ["", "vms", "state", "state/lume-xdg", "state/lume-xdg/lume", "state/lume-xdg/probe-data", "staging"], [false, true])
     func eachWritableComponentIsRecheckedWithoutRepair(_ suffix: String, _ acl: Bool) async throws {
         let fixture = try await Fixture(), owner = try await fixture.owner()
         try await owner.prepareLumeProbeConfiguration()
@@ -88,6 +96,49 @@ import Testing
         #expect(throws: StorageFailure.protectionDrift) { _ = try fixture.storage.environmentForLumeProbe() }
         #expect(try target.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == !expected)
         await owner.close()
+    }
+
+    @Test(arguments: ["link", "hardlink", "fifo", "directory", "mode", "acl", "rewritten", "truncated", "channel"])
+    func unsafeSettingsRefuseBeforeIntentAndPreserveExistingFiles(_ defect: String) async throws {
+        let f = try await Fixture(), owner = try await f.owner()
+        try await owner.prepareLumeProbeConfiguration()
+        let file = f.configuration.appending(path: "lume/config.yaml")
+        let saved = f.base.appending(path: "saved")
+        let record = f.root.appending(path: "state/lume-ownership.json")
+        let before = try Data(contentsOf: record), original = try Data(contentsOf: file)
+        let manager = FileManager.default
+        try manager.moveItem(at: file, to: saved)
+        switch defect {
+        case "link": try manager.createSymbolicLink(at: file, withDestinationURL: saved)
+        case "hardlink": try manager.linkItem(at: saved, to: file)
+        case "fifo": try #require(mkfifo(file.path, 0o600) == 0)
+        case "directory": try manager.createDirectory(at: file, withIntermediateDirectories: false)
+        default:
+            var bytes = original
+            if defect == "rewritten" { bytes[0] = 0 }
+            if defect == "truncated" { bytes.removeLast() }
+            try bytes.write(to: file)
+            try #require(chmod(file.path, defect == "mode" ? 0o644 : 0o600) == 0)
+            if defect == "acl" { try FixtureACL.install(.everyoneRead, at: file) }
+            if defect == "channel" {
+                try manager.createSymbolicLink(at: f.configuration.appending(path: "lume/release-channel"),
+                                               withDestinationURL: f.base.appending(path: "missing"))
+            }
+        }
+        let report = await owner.inspectRuntime()
+        #expect(report.failure == .unsafeStorage && report.diagnostics.isEmpty)
+        #expect(throws: (any Error).self) { _ = try f.storage.lumeProbeContext() }
+        #expect(try Data(contentsOf: record) == before)
+        #expect(try Data(contentsOf: saved) == original)
+        await owner.close()
+    }
+
+    @Test(arguments: ["line\nbreak", "quote\"", "back\\slash", "dir- name: path"])
+    func refuseAmbiguousPathsBeforeRenderingSettings(_ component: String) throws {
+        let root = URL(fileURLWithPath: "/unused").appending(path: component)
+        #expect(throws: StorageFailure.invalidLocation) {
+            _ = try LumeProbeSettings(configuration: root, data: root, cache: root)
+        }
     }
 
     @Test(arguments: ["mode", "acl", "backup"])
@@ -174,7 +225,7 @@ import Testing
         let settings = fixture.configuration.appending(path: "lume")
         try StorageProtection.verify(settings)
         #expect(try settings.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == false)
-        try FileManager.default.removeItem(at: settings) // Empty fixture directory only.
+        try FileManager.default.moveItem(at: settings, to: fixture.base.appending(path: "saved-settings"))
         let outside = fixture.base.appending(path: "outside")
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o755])
@@ -195,7 +246,7 @@ import Testing
         let parent = fixture.configuration, settings = parent.appending(path: "lume")
         let saved = parent.appending(path: "saved-config")
         try Data("preserve parent work".utf8).write(to: saved)
-        try FileManager.default.removeItem(at: settings) // Empty fixture directory only.
+        try FileManager.default.moveItem(at: settings, to: fixture.base.appending(path: "saved-settings"))
         let outside = fixture.base.appending(path: "outside")
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o755])

@@ -11,13 +11,14 @@ import Testing
         let owner: StateStore
         let storage: RuntimeStorage
         var record: URL { root.appending(path: "state/lume-ownership.json") }
-        init() async throws {
+        init(prepare: Bool = true) async throws {
             var template = Array("/private/tmp/guesthouse-probe-sequence-XXXXXX".utf8CString)
             base = URL(fileURLWithPath: String(cString: try #require(mkdtemp(&template))))
             root = base.appending(path: "Guesthouse")
             let root = root
             owner = try await StateStore.createFresh(root: { root })
             storage = try RuntimeStorage(existingRoot: root)
+            if prepare { try await owner.prepareLumeProbeConfiguration() }
         }
         deinit { try? FileManager.default.removeItem(at: base) }
         func saved() throws -> LumeRuntimeOwnership {
@@ -29,12 +30,13 @@ import Testing
                   storageAdvertised: Bool = true, diagnostic: @escaping @Sendable (DiagnosticEvent) -> Void = { _ in }) async throws -> LumeProbeResponse {
             let text = command == .version ? "0.5.3" : "--unattended Tahoe --detach --display native" + (storageAdvertised ? " --storage" : "")
             let launch = try await owner.withLumeLaunchIntent(command: command) { intent in
+                let settings = try self.storage.lumeProbeContext().settings
                 var invocation = ProcessInvocation(executable: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["%s", text])
                 invocation.capturing = [.stdout]; invocation.maximumOutputBytes = truncate ? 2 : 1 << 20
                 invocation.observation = .forkHistory; invocation.timeout = .seconds(5)
                 let run = try await ProcessRunner().run(invocation, runID: intent.attemptID)
                 try await self.owner.attachOwnedLumeChild(run.ownedChild, to: intent)
-                return LumeProbeLaunch(intent: intent, run: run)
+                return LumeProbeLaunch(intent: intent, run: run, settings: settings)
             }
             return try await owner.inspectLumeProbeResponse(launch, diagnostic: diagnostic)
         }
@@ -144,7 +146,7 @@ import Testing
 
     @Test(arguments: ["configuration", "bundle", "unsigned"])
     func productionEntryRefusesBeforeAnyCandidateEffect(_ missing: String) async throws {
-        let f = try await Fixture(), before = try Data(contentsOf: f.record), log = Mutex(DiagnosticLog())
+        let f = try await Fixture(prepare: false), before = try Data(contentsOf: f.record), log = Mutex(DiagnosticLog())
         if missing != "configuration" { try await f.owner.prepareLumeProbeConfiguration() }
         if missing == "unsigned" { try f.unsignedBundle() }
         await #expect(throws: (any Error).self) {
@@ -248,7 +250,7 @@ import Testing
 
     @Test(arguments: ["closed", "configuration", "bundle", "unsigned", "unsafe"])
     func typedProductionPrecheckRefusalHasNoInventedIdentity(_ defect: String) async throws {
-        let f = try await Fixture(), before = try Data(contentsOf: f.record)
+        let f = try await Fixture(prepare: false), before = try Data(contentsOf: f.record)
         if defect == "closed" { await f.owner.close() }
         if ["bundle", "unsigned", "unsafe"].contains(defect) { try await f.owner.prepareLumeProbeConfiguration() }
         if defect == "unsigned" || defect == "unsafe" { try f.unsignedBundle() }
