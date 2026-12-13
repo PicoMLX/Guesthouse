@@ -32,6 +32,20 @@ import Testing
         if completed == 0 { #expect(report.diagnostics.isEmpty) }
     }
 
+    @Test func consoleDeclarationsSurviveTransportWithoutImplyingIsolation() throws {
+        let options = RuntimeProbeAdvertisement.ConsoleOptions(nativeDisplay: true, disableVNC: true,
+            disableClipboard: true, disableAudio: false)
+        let report = RuntimeProbeReport(advertisements: .init(version: SemanticVersion([0, 11, 0]),
+            unattendedTahoeAdvertised: true, createRunAttachStorageAdvertised: true, detachedRunAdvertised: true,
+            nativeAttachAdvertised: false, runConsoleOptions: options), diagnostics: Self.successes())
+        let decoded = try JSONDecoder().decode(RuntimeProbeReport.self, from: JSONEncoder().encode(report))
+        #expect(decoded.advertisements?.runConsoleOptions == options)
+        #expect(decoded.advertisements?.nativeAttachAdvertised == false)
+        let previous = try JSONDecoder().decode(RuntimeProbeAdvertisement.self,
+            from: JSONEncoder().encode(Self.advertisements))
+        #expect(previous.runConsoleOptions == nil)
+    }
+
     @Test(arguments: [0, 1, 2, 3])
     func terminalFailureMustMatchItsFinalActualStartedPair(_ completed: Int) throws {
         let failure = RuntimeProbeFailure.processFailed(exitStatus: 23)

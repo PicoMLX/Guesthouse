@@ -21,12 +21,12 @@ enum LumeProbeSequence {
         }
         guard version == LumePin.version else { throw LumeProbeResponseFailure.versionMismatch }
         guard case .createHelp(let unattended, let createStorage) = try await response(.createHelp),
-              case .detachedRunHelp(let detached, let runStorage) = try await response(.detachedRunHelp),
+              case .detachedRunHelp(let detached, let runStorage, let console) = try await response(.detachedRunHelp),
               case .attachHelp(let native, let attachStorage) = try await response(.attachHelp) else {
             throw LumeProbeResponseFailure.invalidResponse
         }
         return RuntimeProbeAdvertisement(version: version, unattendedTahoeAdvertised: unattended,
             createRunAttachStorageAdvertised: createStorage && runStorage && attachStorage,
-            detachedRunAdvertised: detached, nativeAttachAdvertised: native)
+            detachedRunAdvertised: detached, nativeAttachAdvertised: native, runConsoleOptions: console)
     }
 }

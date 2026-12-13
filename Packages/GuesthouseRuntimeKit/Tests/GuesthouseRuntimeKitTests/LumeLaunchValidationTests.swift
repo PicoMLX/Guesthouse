@@ -46,7 +46,7 @@ struct LumeLaunchValidationTests {
         }
     }
 
-    @Test(arguments: ["", "runtime", "runtime/lume-v0.5.3"], [false, true])
+    @Test(arguments: ["", "runtime", "runtime/\(LumePin.releaseTag)"], [false, true])
     func unsafeManagedPathsPreserveTheirStorageFailure(_ suffix: String, _ link: Bool) throws {
         let f = try Fixture(), bundle = LumeBundle(url: f.app)
         let identity = try #require(bundle.fileIdentity)
@@ -100,7 +100,7 @@ struct LumeLaunchValidationTests {
             try FileManager.default.createDirectory(at: app.appending(path: "Contents/MacOS"),
                 withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             let metadata = ["CFBundleIdentifier": LumePin.bundleIdentifier,
-                            "CFBundleShortVersionString": LumePin.version.description,
+                            "CFBundleShortVersionString": LumePin.versionString,
                             "CFBundleExecutable": LumePin.executableName]
             try PropertyListSerialization.data(fromPropertyList: metadata, format: .xml, options: 0)
                 .write(to: app.appending(path: "Contents/Info.plist"))

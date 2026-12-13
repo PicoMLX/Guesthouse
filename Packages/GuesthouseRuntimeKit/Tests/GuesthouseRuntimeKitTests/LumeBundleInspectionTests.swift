@@ -12,11 +12,11 @@ import Testing
         #expect(try LumeBundle.locate(in: f.storage) == nil)
         try f.directory(f.app)
         #expect(try LumeBundle.locate(in: f.storage)?.url == f.app)
-        #expect(f.app.path.hasSuffix("/runtime/lume-v0.5.3/lume.app"))
+        #expect(f.app.path.hasSuffix("/runtime/lume-v0.11.0/lume.app"))
         #expect(LumeBundle(url: f.app).fileIdentity == nil) // Discovery is not verification.
     }
 
-    @Test(arguments: ["", "runtime", "runtime/lume-v0.5.3"], [false, true])
+    @Test(arguments: ["", "runtime", "runtime/\(LumePin.releaseTag)"], [false, true])
     func discoveryPreservesModeAndACLFailures(_ suffix: String, _ acl: Bool) throws {
         let f = try Fixture()
         try f.directory(f.release)
@@ -28,7 +28,7 @@ import Testing
         #expect(try Data(contentsOf: f.sentinel) == Data("unpublished".utf8))
     }
 
-    @Test(arguments: ["", "runtime", "runtime/lume-v0.5.3", "runtime/lume-v0.5.3/lume.app"], [false, true])
+    @Test(arguments: ["", "runtime", "runtime/\(LumePin.releaseTag)", "runtime/\(LumePin.releaseTag)/lume.app"], [false, true])
     func discoveryPreservesUnexpectedFilesAndLinks(_ suffix: String, _ link: Bool) throws {
         let f = try Fixture()
         try f.directory(f.release)
@@ -87,7 +87,7 @@ import Testing
         #expect(try Data(contentsOf: preserved) == Data("changed!".utf8))
     }
 
-    @Test(arguments: ["", "runtime", "runtime/lume-v0.5.3"])
+    @Test(arguments: ["", "runtime", "runtime/\(LumePin.releaseTag)"])
     func snapshotRejectsManagedPrefixLinksWithUnchangedBundleFiles(_ suffix: String) throws {
         let f = try Fixture()
         try f.bundle()

@@ -6,7 +6,8 @@ import GuesthouseCore
 enum LumeProbeResponse: Equatable, Sendable {
     case version(SemanticVersion)
     case createHelp(unattendedTahoeAdvertised: Bool, storageAdvertised: Bool)
-    case detachedRunHelp(detachAdvertised: Bool, storageAdvertised: Bool)
+    case detachedRunHelp(detachAdvertised: Bool, storageAdvertised: Bool,
+                         console: RuntimeProbeAdvertisement.ConsoleOptions)
     case attachHelp(nativeDisplayAdvertised: Bool, storageAdvertised: Bool)
 
     static func parse(_ bytes: Data, command: LumeLaunchIntent.Command) throws -> Self {
@@ -21,18 +22,26 @@ enum LumeProbeResponse: Equatable, Sendable {
                 throw LumeProbeResponseFailure.invalidResponse
             }
             // Compatibility equality normalizes components; executable identity does not.
-            guard text.trimmingCharacters(in: .whitespacesAndNewlines) == LumePin.version.description else {
+            guard text.trimmingCharacters(in: .whitespacesAndNewlines) == LumePin.versionString else {
                 throw LumeProbeResponseFailure.versionMismatch
             }
             return .version(version)
         }
-        let tokens = Set(text.split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "-" }).map(String.init))
-        let words = Set(text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
-        let storage = tokens.contains("--storage")
+        let help = LumeHelp(text)
+        let storage = help.declares("--storage")
         switch command {
-        case .createHelp: return .createHelp(unattendedTahoeAdvertised: tokens.contains("--unattended") && words.contains("tahoe"), storageAdvertised: storage)
-        case .detachedRunHelp: return .detachedRunHelp(detachAdvertised: tokens.contains("--detach"), storageAdvertised: storage)
-        case .attachHelp: return .attachHelp(nativeDisplayAdvertised: tokens.contains("--display") && words.contains("native"), storageAdvertised: storage)
+        case .createHelp:
+            return .createHelp(unattendedTahoeAdvertised: help.mentions("tahoe", for: "--unattended"),
+                               storageAdvertised: storage)
+        case .detachedRunHelp:
+            return .detachedRunHelp(detachAdvertised: help.declares("--detach"), storageAdvertised: storage,
+                console: .init(nativeDisplay: help.mentions("native", for: "--display"),
+                               disableVNC: help.mentions("disabled", for: "--vnc"),
+                               disableClipboard: help.declares("--no-clipboard-device"),
+                               disableAudio: help.declares("--no-audio-device")))
+        case .attachHelp:
+            return .attachHelp(nativeDisplayAdvertised: help.mentions("native", for: "--display"),
+                               storageAdvertised: storage)
         case .version: throw LumeProbeResponseFailure.invalidResponse
         }
     }
@@ -55,6 +64,43 @@ enum LumeProbeResponse: Equatable, Sendable {
             throw LumeProbeResponseFailure.invalidResponse
         }
         return try parse(output.stdout, command: command)
+    }
+}
+
+/// Inspect only option declarations and their indented continuations. A flag named in
+/// usage, in a conflicting option's description, or as a prefix is not a declaration.
+private struct LumeHelp {
+    private var options: [Substring: [Substring]] = [:]
+
+    init(_ text: String) {
+        let names: Set<Substring> = ["--display", "--vnc", "--no-clipboard-device",
+                                     "--no-audio-device", "--detach", "--storage", "--unattended"]
+        let lines = text.split(whereSeparator: \.isNewline)
+        guard let header = lines.firstIndex(of: "OPTIONS:") else { return }
+        var current: Substring?
+        var column: Int?
+        for line in lines.dropFirst(header + 1) {
+            let body = line.drop(while: \.isWhitespace)
+            if body.isEmpty { continue }
+            let indent = line.utf8.count - body.utf8.count
+            guard indent > 0 else { break }
+            if column == nil, body.hasPrefix("-") { column = indent }
+            guard let column, indent >= column else { break }
+            if indent == column {
+                let name = body.prefix { !$0.isWhitespace && $0 != "=" }
+                current = names.contains(name) ? name : nil
+            }
+            if let current { options[current, default: []].append(body) }
+        }
+    }
+
+    func declares(_ name: Substring) -> Bool { options[name] != nil }
+
+    func mentions(_ value: String, for name: Substring) -> Bool {
+        options[name]?.contains { line in
+            line.lowercased().split { !$0.isLetter && !$0.isNumber && $0 != "-" && $0 != "_" }
+                .contains(Substring(value))
+        } == true
     }
 }
 

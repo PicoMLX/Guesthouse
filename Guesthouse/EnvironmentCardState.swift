@@ -26,7 +26,7 @@ struct EnvironmentCardState: Equatable, Identifiable {
             case .start: "A fresh, idle stopped state is required before starting."
             case .stop: "Stopping from the dashboard is not available yet. Normal Quit offers Stop environments and quit."
             case .openInCodex: "Codex connection has not been configured and verified."
-            case .openConsole: "The development Mac console is not available yet."
+            case .openConsole: "The Mac console is unavailable. Reopening the candidate viewer can turn clipboard sharing back on."
             case .testWorkspace: "Workspace testing is not available yet."
             case .publishDrafts: "Publishing draft pull requests is not available yet."
             case .repair: "Guided repair is not available yet. Inspect the environment before continuing."

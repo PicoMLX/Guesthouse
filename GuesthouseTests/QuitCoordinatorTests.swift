@@ -281,6 +281,7 @@ struct QuitCoordinatorTests {
         backend.answerInventory([])
         await work.value
         #expect(quit.flow == .failed(.check(.unavailable(.invalidRuntimeReply(.malformed)))))
+        #expect(EnvironmentMenuState(model: quit.model, quit: quit.flow).indicator == .inspect)
         #expect(decision.values.isEmpty && !quit.canForceStop)
     }
 

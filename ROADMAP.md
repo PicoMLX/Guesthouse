@@ -1,8 +1,19 @@
 # Guesthouse implementation roadmap
 
-Updated September 26, 2026 (UTC). Start here when picking work, then read the current body of [issue #48](https://github.com/PicoMLX/Guesthouse/issues/48) for the live PR queue and the individual issue for remaining acceptance. This document orders work; it does not certify a PR, select a provider or record hardware results.
+Updated December 12, 2026. Start here when picking work, then read the current body of [issue #48](https://github.com/PicoMLX/Guesthouse/issues/48) for the live PR queue and the individual issue for remaining acceptance. This document orders work. Provider selection and hardware results require separate evidence.
 
-The planning baseline is main `016768fc` (owner-merged #185). #186 was open when this update began; verify its current state rather than treating this checkpoint as a merge instruction. Older retained drafts preserve useful implementation and findings; continue their replacements instead of building duplicate infrastructure. The owner merges after the existing CI/review requirements.
+The planning baseline is main `9c99a952` through #297. Check the current status of [#298](https://github.com/PicoMLX/Guesthouse/pull/298) before extending the named probe over XPC. Reuse retained work and its findings. The owner merges after the existing CI and review requirements.
+
+## What to demonstrate first
+
+The first useful demonstration is a Codex task changing an Xcode app and a sibling Swift package on an isolated development Mac. Keep the host repositories untouched and show which revision each test covered ([MVP §§1, 5–6, 8](MVP-PLAN.md)).
+
+1. Under [#82](https://github.com/PicoMLX/Guesthouse/issues/82), complete the protected, supervised diagnostic path. The [0.11.0 inspection pin](docs/research/provider-feasibility.md) still has [native console blockers](docs/research/native-console.md). Keep VM operations disabled until their prerequisites hold.
+2. Once safe, have a person check a small native guest MLX workload on the GPU and an actual desktop Codex task over the pinned guest SSH connection. Record each result independently, including the guest identity and exact tool versions. Failure of one remains visible even when the other succeeds.
+3. Evaluate the provider's own native window first. Require close and reopen during a build without losing work, enabling host clipboard or file access, or exposing VNC. Keep a direct virtualization engine outside the MVP. A human viewer alone cannot establish agent interaction.
+4. After the package workflow decision and fixture prerequisites, demonstrate an edit across independent clones, local integration tests, canonical CI results and one reviewed draft PR per changed repository. Keep generic VM controls secondary to this workflow.
+
+This prioritizes feasibility within the stages below. The formal gates keep their existing order.
 
 ## Decisions that still govern the work
 

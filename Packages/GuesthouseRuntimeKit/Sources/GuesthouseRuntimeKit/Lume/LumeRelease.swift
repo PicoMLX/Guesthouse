@@ -1,20 +1,21 @@
 import Foundation
 import GuesthouseCore
 
-/// Historical #83/#86 identity retained while migrating the read-only verifier (MVP §3).
-/// This artifact remains REJECTED by strict signature validation; it must never be launched.
-/// No production provider is selected. A reviewed candidate update is separate from this
-/// migration and still cannot establish human preflight or hardware-gate results.
+/// Candidate identity for strict inspection only (#82, MVP §§3, 10). No provider selection
+/// or VM operation. See docs/research/native-console.md before considering any viewer.
 enum LumePin {
-    static let version = SemanticVersion([0, 5, 3])
-    static let releaseTag = "lume-v0.5.3"
-    static let archiveName = "lume-0.5.3-darwin-arm64.tar.gz"
-    static let archiveSHA256 = "af5d0556763a7f0116153c220aaabe44974e775091ac57e38da2abb2959c63e8"
+    // SemanticVersion normalizes trailing zeroes. Preserve the exact release spelling
+    // for discovery, metadata and CLI identity checks.
+    static let versionString = "0.11.0"
+    static let version = SemanticVersion(versionString)!
+    static let releaseTag = "lume-v\(versionString)"
+    static let archiveName = "lume-\(versionString)-darwin-arm64.tar.gz"
+    static let archiveSHA256 = "bfc97cf4a585b6926747fd4fd6e4fc7a78437855a6fd7180bf1051ec8da45d91"
     static let downloadURL = URL(string: "https://github.com/trycua/cua/releases/download/\(releaseTag)/\(archiveName)")!
     /// Canonical 20-byte CDHash derived from the official arm64 bundle's SHA-256 CodeDirectory.
     /// Unlike its unsealed Info.plist version, this binds discovery to the code we measured.
-    static let codeDirectoryHash = "320e86c91aefaf7e283bde6560a699c44e931c2d"
-    static let executableSHA256 = "82941bf535f8bebb469f6bd5c9b5cfbecee18fec8a34a99589d433f6b2989705"
+    static let codeDirectoryHash = "7663151d89be72c7758eeef25d1b9487f2c51427"
+    static let executableSHA256 = "a2b258329be59b06f27483d0b6d46abae6c879cd110a22e29be488a672c400cb"
     static let bundleName = "lume.app"
     static let executableName = "lume"
     static let bundleIdentifier = "com.trycua.lume"

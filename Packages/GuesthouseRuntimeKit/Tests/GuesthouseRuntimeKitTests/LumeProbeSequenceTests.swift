@@ -27,7 +27,13 @@ import Testing
         // entry. No signature override, fabricated child/report or saved cleanup proof.
         func step(_ command: LumeLaunchIntent.Command, truncate: Bool = false,
                   storageAdvertised: Bool = true, diagnostic: @escaping @Sendable (DiagnosticEvent) -> Void = { _ in }) async throws -> LumeProbeResponse {
-            let text = command == .version ? "0.5.3" : "--unattended Tahoe --detach --display native" + (storageAdvertised ? " --storage" : "")
+            let help = switch command {
+            case .version: LumePin.versionString
+            case .createHelp: "OPTIONS:\n  --unattended Tahoe"
+            case .detachedRunHelp: "OPTIONS:\n  --detach\n  --display none\n  --vnc disabled\n  --no-audio-device"
+            case .attachHelp: "OPTIONS:\n  --display native"
+            }
+            let text = help + (command != .version && storageAdvertised ? "\n  --storage" : "")
             let launch = try await owner.withLumeLaunchIntent(command: command) { intent in
                 var invocation = ProcessInvocation(executable: URL(fileURLWithPath: "/usr/bin/printf"), arguments: ["%s", text])
                 invocation.capturing = [.stdout]; invocation.maximumOutputBytes = truncate ? 2 : 1 << 20
@@ -43,7 +49,7 @@ import Testing
             try FileManager.default.createDirectory(at: app.appending(path: "Contents/MacOS"),
                 withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             let metadata = ["CFBundleIdentifier": LumePin.bundleIdentifier,
-                "CFBundleShortVersionString": LumePin.version.description, "CFBundleExecutable": LumePin.executableName]
+                "CFBundleShortVersionString": LumePin.versionString, "CFBundleExecutable": LumePin.executableName]
             try PropertyListSerialization.data(fromPropertyList: metadata, format: .xml, options: 0)
                 .write(to: app.appending(path: "Contents/Info.plist"))
             let file = app.appending(path: "Contents/MacOS/lume")
@@ -62,7 +68,8 @@ import Testing
         }
         #expect(calls.withLock { $0 } == [.version, .createHelp, .detachedRunHelp, .attachHelp])
         #expect(result == RuntimeProbeAdvertisement(version: LumePin.version, unattendedTahoeAdvertised: true,
-            createRunAttachStorageAdvertised: true, detachedRunAdvertised: true, nativeAttachAdvertised: true))
+            createRunAttachStorageAdvertised: true, detachedRunAdvertised: true, nativeAttachAdvertised: true,
+            runConsoleOptions: .init(nativeDisplay: false, disableVNC: true, disableClipboard: false, disableAudio: true)))
         #expect(try f.saved().intent == nil && f.saved().child == nil)
         let events = log.withLock { $0.records.map(\.event) }
         #expect(events.map(\.outcome) == Array(repeating: [.started, .succeeded], count: 4).flatMap { $0 })
@@ -108,7 +115,8 @@ import Testing
                 switch command {
                 case .version: return .version(LumePin.version)
                 case .createHelp: return .createHelp(unattendedTahoeAdvertised: true, storageAdvertised: true)
-                case .detachedRunHelp: return .detachedRunHelp(detachAdvertised: true, storageAdvertised: true)
+                case .detachedRunHelp: return .detachedRunHelp(detachAdvertised: true, storageAdvertised: true,
+                    console: .init(nativeDisplay: true, disableVNC: true, disableClipboard: true, disableAudio: true))
                 case .attachHelp: return .attachHelp(nativeDisplayAdvertised: true, storageAdvertised: true)
                 }
             }

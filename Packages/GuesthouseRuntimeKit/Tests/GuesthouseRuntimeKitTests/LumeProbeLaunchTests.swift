@@ -27,7 +27,7 @@ import Testing
             try FileManager.default.createDirectory(at: app.appending(path: "Contents/MacOS"),
                 withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             let metadata = ["CFBundleIdentifier": LumePin.bundleIdentifier,
-                "CFBundleShortVersionString": LumePin.version.description, "CFBundleExecutable": LumePin.executableName]
+                "CFBundleShortVersionString": LumePin.versionString, "CFBundleExecutable": LumePin.executableName]
             try PropertyListSerialization.data(fromPropertyList: metadata, format: .xml, options: 0)
                 .write(to: app.appending(path: "Contents/Info.plist"))
             let file = app.appending(path: "Contents/MacOS/lume")
