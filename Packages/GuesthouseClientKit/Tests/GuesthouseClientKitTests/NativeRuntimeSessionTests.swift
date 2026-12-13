@@ -26,6 +26,7 @@ import XPC
     // with typed diagnostics replacing the deferred raw-log case (ADR 0003).
     @Test(arguments: [
         RuntimeEvent.runtimeVersion(RuntimeVersionInfo(serviceVersion: "1", serviceBuild: "1")),
+        .runtimeProbe(.init(failure: .executionHeld, diagnostics: [])),
         // A complete report: the wire refuses partial ones, so this is the shape that must
         // survive the frame path, not a stand-in.
         .hostPreflight(PreflightCheck.run(snapshot: HostProbeSnapshot())),

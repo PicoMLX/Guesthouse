@@ -92,11 +92,9 @@ direct-child termination; signals never settle metadata. Startup ownership is
 scheduled before synchronous return, even if the facade is dropped.
 
 The only options are version and create/detached-run/attach help, with no stdin,
-five-second timeout, one-second termination grace and bounded stdout. This boundary
-has no GUI/XPC consumer. Refusal tests use missing/unsigned fixtures; the historical
-pin remains rejected, so no verified candidate launch happy path is claimed. The
-complete bounded probe, typed XPC reply and actual candidate execution
-remain separate work. No provider, installer,
+five-second timeout, one-second termination grace and bounded stdout. Strict
+verification and separate execution approval precede launch intent. The approved
+digest set is empty pending containment review. No provider, installer,
 wrapper, or VM is activated, and no metadata is cleared automatically on return,
 timeout, cancellation or a delivered signal.
 
@@ -125,9 +123,7 @@ advertise storage for the aggregate storage advertisement to be true.
 
 `LumeProbeSequenceTests` exercises sequencing with real benign owned children and
 refusal at the production entry. These fixtures grant no provider verification
-authority. The signed candidate happy path remains unvalidated while the current
-pin is rejected. Typed XPC wiring, actual candidate execution and fork/restart
-reconciliation remain separate work; the aggregate never denotes provider readiness.
+authority. Candidate execution and fork/restart reconciliation remain unvalidated.
 
 The Core `RuntimeProbeReport` carries only typed advertisements, closed failures and
 at most eight typed diagnostic events. Its complete trace requires four distinct
@@ -146,10 +142,8 @@ actual pairs without inventing a failed-operation identity. Only unknown outcome
 can follow four successful pairs. Launched version mismatch and unsafe bundle
 layout retain inspection/cancel guidance without offering runtime repair. This data
 is not provider or cleanup authority.
-Native request activation, lifetime/cancellation routing and GUI consumers remain
-separate work; the ordinary version handshake still performs no provider execution.
 
-The epoch-21 wire contract names `probeRuntime` separately from `runtimeVersion`
+The epoch-22 wire contract names `probeRuntime` separately from `runtimeVersion`
 and returns a `runtimeProbe` report only to the owning request. It accepts no
 caller-selected executable, flags, provider, storage path or operation identity.
 The existing 64-KiB transport bounds and session admission cap still apply.
@@ -158,9 +152,8 @@ reply, and never binds its child diagnostic IDs as streaming operation IDs.
 A lost probe reply retains mutation uncertainty because the existing probe can
 journal owned launches; an empty report trace does not permit automatic retry.
 Consumer abandonment cannot authorize canceling a child ID copied from a report.
-Production `RuntimeClient` and native service dispatch still refuse this request,
-and the fake backend reports unsupported rather than inventing execution proof.
-Service admission, bounded async capacity, activity retention and cancellation
-must be implemented on the existing owners before activation. GUI consumers,
-actual candidate execution and provider acceptance remain separate under
-MVP-PLAN.md §§3–4 and 11; the version handshake remains identity/status only.
+Only the [explicit inspection](runtime-inspection.md) uses a probe-enabled client.
+The dashboard and fake backend still refuse it. The shared loader admits one
+inspection across sessions and retains its claim and XPC activity through reply
+handoff. Session refusal requests cancellation without releasing capacity early.
+The `executionHeld` result requires an empty trace and no advertisements.
