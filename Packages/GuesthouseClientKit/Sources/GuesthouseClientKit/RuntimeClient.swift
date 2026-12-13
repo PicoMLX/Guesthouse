@@ -12,11 +12,12 @@ public final class RuntimeClient: RuntimeBackend {
     private let driver: Driver
     private let drain: Task<Void, Never>
     private let permitsOperations: Bool
+    private let permitsProbe: Bool
     private let selection: XcodeSelectionAccess?
 
     public convenience init() { self.init(connect: nil, permitsOperations: false) }
 
-    init(connect: XPCRuntimeTransport.Connect?, permitsOperations: Bool = true,
+    init(connect: XPCRuntimeTransport.Connect?, permitsOperations: Bool = true, permitsProbe: Bool = false,
          deadline: Deadline? = { try await Task.sleep(for: .seconds(10)) }, selection: XcodeSelectionAccess? = nil) {
         let (interruptions, interruptionSink) = AsyncStream<RuntimeSessionFailure.Cause>.makeStream(
             bufferingPolicy: .bufferingNewest(1))
@@ -27,6 +28,7 @@ public final class RuntimeClient: RuntimeBackend {
         else { transport = .init(incoming: { inbox.incoming($0) }, interrupted: { inbox.interrupted($0) }) }
         let driver = Driver(inbox: inbox, transport: transport, deadline: deadline, selection: selection, interruptionSink: interruptionSink)
         self.inbox = inbox; self.driver = driver; self.permitsOperations = permitsOperations; self.selection = selection
+        self.permitsProbe = permitsProbe
         drain = Task { [weak driver] in
             for await _ in inbox.wakeups {
                 if Task.isCancelled { return }
@@ -48,6 +50,7 @@ public final class RuntimeClient: RuntimeBackend {
                 switch request {
                 case .runtimeVersion, .listEnvironments, .hostPreflight, .prepareStorage, .environmentStatus: break
                 case .inspectXcode(let handoff) where selection?.handoff == handoff: break
+                case .probeRuntime where permitsProbe: break
                 default: throw GuesthouseError.invalidRequest(.unsupportedOperation)
                 }
             }

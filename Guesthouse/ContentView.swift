@@ -50,6 +50,10 @@ struct ContentView: View {
                 }
                 Divider()
                 StorageSetupView(canPrepare: canPrepareStorage)
+                #if DEBUG
+                Divider()
+                RuntimeInspectionView(storageLoaded: storageLoaded)
+                #endif
                 Divider()
                 HostPreflightView()
                 Divider()
@@ -64,6 +68,11 @@ struct ContentView: View {
     private var canPrepareStorage: Bool {
         guard case .success(let info) = outcome else { return false }
         return info.savedState == .loaded || info.savedState == .unavailable
+    }
+
+    private var storageLoaded: Bool {
+        guard case .success(let info) = outcome else { return false }
+        return info.savedState == .loaded
     }
 
     private func startCheck() {

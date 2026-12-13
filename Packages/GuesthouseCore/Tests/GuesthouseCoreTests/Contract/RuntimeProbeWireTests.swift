@@ -28,7 +28,12 @@ import Testing
         }
     }
 
-    @Test(arguments: [refused, complete])
+    @Test func executionHoldCannotCarryLaunchEvidence() {
+        #expect(!RuntimeProbeReport(failure: .executionHeld, diagnostics: Array(Self.complete.diagnostics.prefix(2))).isValid)
+        #expect(!RuntimeProbeReport(advertisements: Self.complete.advertisements, failure: .executionHeld, diagnostics: []).isValid)
+    }
+
+    @Test(arguments: [refused, complete, RuntimeProbeReport(failure: .executionHeld, diagnostics: [])])
     func reportUsesTheMandatoryEnvelopeWithoutBecomingAnOperation(report: RuntimeProbeReport) throws {
         let envelope = RuntimeEventEnvelope(event: .runtimeProbe(report))
         #expect(try RuntimeEventEnvelope.decode(envelope.encoded()) == envelope)
@@ -51,8 +56,8 @@ import Testing
         #expect(throws: GuesthouseError.invalidRuntimeReply(.malformed)) {
             try RuntimeEventEnvelope.decode(JSONSerialization.data(withJSONObject: input))
         }
-        input["protocolVersion"] = 20
-        #expect(throws: GuesthouseError.protocolMismatch(client: 21, service: 20)) {
+        input["protocolVersion"] = 21
+        #expect(throws: GuesthouseError.protocolMismatch(client: 22, service: 21)) {
             try RuntimeEventEnvelope.decode(JSONSerialization.data(withJSONObject: input))
         }
     }

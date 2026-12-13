@@ -1,9 +1,10 @@
 import Foundation
 import GuesthouseCore
+import Synchronization
 import XPC
 
 /// Native service ingress for #19/#20/#112 (MVP-PLAN.md §3). No listener is activated here.
-/// Queries and explicit metadata setup are implemented: VM mutations stay unavailable until streaming and
+/// Queries, explicit metadata setup and runtime inspection only. VM mutations stay unavailable until streaming and
 /// operation correlation/unknown-outcome handling migrate across all native consumers.
 public final class NativeRuntimeRequestHandler: XPCPeerHandler, Sendable {
     // In-process service policy only. Neither closures nor worker tickets cross XPC.
@@ -12,12 +13,15 @@ public final class NativeRuntimeRequestHandler: XPCPeerHandler, Sendable {
         case readOnly(@Sendable () -> RuntimeEvent)
         /// A single service-owned setup claim, reserved under registration and always completed.
         case storageSetup(@Sendable () async -> RuntimeEvent)
+        case probe(RuntimeStateLoader.ProbeClaim)
     }
     private enum Delivery: Sendable {
         case immediate(RuntimeEvent)
         case deferred(RuntimeReadOnlyWorker.Ticket)
         case storageSetup(@Sendable () async -> RuntimeEvent)
+        case probe(RuntimeStateLoader.ProbeClaim)
     }
+    private let probeTask = Mutex<Task<Void, Never>?>(nil)
     private let gate: RuntimeSessionGate
     private let worker: RuntimeReadOnlyWorker
     private let supervisor: OperationSupervisor
@@ -50,6 +54,13 @@ public final class NativeRuntimeRequestHandler: XPCPeerHandler, Sendable {
     /// the existing bounded admission/reply path; filesystem probes never run under the gate.
     static func queryPlan(_ request: RuntimeRequest, version: RuntimeVersionInfo,
                           state: RuntimeStateLoader?) -> ReplyPlan {
+        if case .probeRuntime = request, let state {
+            switch state.reserveProbe() {
+            case .admitted(let claim): return .probe(claim)
+            case .busy: return .immediate(.failed(OperationID(), .invalidRequest(.tooManyInFlight)))
+            case .unavailable: return .immediate(.runtimeProbe(.init(failure: .storageUnavailable, diagnostics: [])))
+            }
+        }
         if case .prepareStorage = request, let state {
             guard let claim = state.reserveSetup() else {
                 return .immediate(queryReply(.runtimeVersion, version: version, savedState: state.status))
@@ -163,7 +174,7 @@ public final class NativeRuntimeRequestHandler: XPCPeerHandler, Sendable {
         switch decision {
         case .reply(let event): reply.finish(event)
         case .replyAndClose(let refusal):
-            worker.refuse(gate, with: refusal)
+            refuseSession(with: refusal)
             reply.finish(gate.refusal ?? refusal)
         case .dispatch(let request):
             do {
@@ -188,6 +199,7 @@ public final class NativeRuntimeRequestHandler: XPCPeerHandler, Sendable {
             switch selected {
             case .immediate(let event): return .immediate(event)
             case .storageSetup(let work): return .storageSetup(work)
+            case .probe(let claim): return .probe(claim)
             case .readOnly(let work):
                 guard let ticket = worker.reserve(gate: gate, reply: reply, work: work) else {
                     return .immediate(.failed(OperationID(), .invalidRequest(.tooManyInFlight)))
@@ -197,6 +209,22 @@ public final class NativeRuntimeRequestHandler: XPCPeerHandler, Sendable {
         }
         switch registration {
         case .refused(let event), .registered(.immediate(let event)): reply.finish(event)
+        case .registered(.probe(let claim)):
+            let activity = supervisor.hold()
+            // Publish under the lock so completion cannot clear a newer task. A refusal
+            // before publication is observed at entry, and later refusals cancel this task.
+            probeTask.withLock { slot in
+                slot = Task { [self] in
+                    defer {
+                        probeTask.withLock { $0 = nil }
+                        claim.release()
+                        activity.end()
+                    }
+                    if let refusal = gate.refusal { reply.finish(refusal); return }
+                    let report = await claim.store.inspectRuntime()
+                    reply.finish(gate.refusal ?? .runtimeProbe(report))
+                }
+            }
         case .registered(.storageSetup(let work)):
             // At most one claimed setup per service lifetime, not one Task per request.
             // Once admitted it finishes even after disconnect; a lost reply remains unknown.
@@ -215,8 +243,14 @@ public final class NativeRuntimeRequestHandler: XPCPeerHandler, Sendable {
 
     private func refusing(_ error: GuesthouseError) -> RuntimeEvent {
         let refusal = RuntimeEvent.failed(OperationID(), error)
-        worker.refuse(gate, with: refusal)
+        refuseSession(with: refusal)
         return gate.refusal ?? refusal
+    }
+
+    private func refuseSession(with event: RuntimeEvent) {
+        worker.refuse(gate, with: event)
+        let task = probeTask.withLock { $0 }
+        task?.cancel() // Outside both locks. Only actual completion releases capacity.
     }
 
     private func answer(_ event: RuntimeEvent, context: RawRuntimeReplyContext?) {

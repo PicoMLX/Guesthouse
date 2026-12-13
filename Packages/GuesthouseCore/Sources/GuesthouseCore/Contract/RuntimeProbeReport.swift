@@ -41,11 +41,14 @@ public struct RuntimeProbeAdvertisement: Codable, Hashable, Sendable {
 
 /// Closed presentation; no output, paths, error descriptions or fabricated operation IDs.
 public enum RuntimeProbeFailure: Codable, Hashable, Sendable, LocalizedError {
+    /// The installed bundle passed static verification, but its code may not run yet.
+    case executionHeld
     case runtimeMissing, verificationFailed, versionMismatch, storageUnavailable, unsafeStorage
     case inspectionRequired, invalidResponse, timedOut, processFailed(exitStatus: Int32), outcomeUnknown
 
     public var userMessage: String {
         switch self {
+        case .executionHeld: "The installed runtime matches the pinned identity. Version and help commands are on hold pending a review of filesystem access."
         case .runtimeMissing: "The tested runtime is missing from Guesthouse's private runtime folder."
         case .verificationFailed: "The runtime does not match Guesthouse's tested identity. Preserve the installation and inspect it in Repair."
         case .versionMismatch: "The runtime inspection returned a different version. Preserve its storage and inspect the retained launch before continuing."
@@ -107,6 +110,7 @@ public struct RuntimeProbeReport: Codable, Hashable, Sendable {
     }
 
     public var isValid: Bool {
+        if failure == .executionHeld { return advertisements == nil && diagnostics.isEmpty }
         guard (advertisements == nil) != (failure == nil),
               diagnostics.count <= Self.maximumDiagnosticCount, diagnostics.count.isMultiple(of: 2),
               diagnostics.allSatisfy({ $0.isRuntimeEvent && $0.operation == .verifyRuntime && $0.environmentID == nil }) else { return false }

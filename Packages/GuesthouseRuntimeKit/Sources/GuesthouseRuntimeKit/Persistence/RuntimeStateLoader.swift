@@ -15,6 +15,7 @@ public final class RuntimeStateLoader: Sendable {
     private struct State: Sendable {
         var started = false
         var setupAttempted = false
+        var probing = false
         var status: RuntimeSavedStateStatus = .loading
         var loaded: LoadedState?
     }
@@ -100,11 +101,31 @@ public final class RuntimeStateLoader: Sendable {
 
     struct SetupClaim: Sendable { fileprivate let loaded: LoadedState? }
 
+    /// One claim across all sessions, retained through reply handoff even on disconnect.
+    struct ProbeClaim: Sendable {
+        fileprivate let loader: RuntimeStateLoader
+        let store: StateStore
+        func release() { loader.state.withLock { $0.probing = false } }
+    }
+
+    enum ProbeAdmission { case unavailable, busy, admitted(ProbeClaim) }
+
+    func reserveProbe() -> ProbeAdmission {
+        state.withLock { value in
+            guard value.status == .loaded, let loaded = value.loaded, loaded.storageDestination != nil else {
+                return .unavailable
+            }
+            guard !value.probing else { return .busy }
+            value.probing = true
+            return .admitted(ProbeClaim(loader: self, store: loaded.store))
+        }
+    }
+
     /// In-memory admission for authenticated native registration. A claimed setup must run
     /// outside the session gate, even if its caller disconnects; never reserve then abandon it.
     func reserveSetup() -> SetupClaim? {
         state.withLock { value in
-            guard !value.setupAttempted, value.status == .unavailable || value.status == .loaded else { return nil }
+            guard !value.probing, !value.setupAttempted, value.status == .unavailable || value.status == .loaded else { return nil }
             value.setupAttempted = true
             value.status = .loading
             return SetupClaim(loaded: value.loaded)

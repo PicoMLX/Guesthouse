@@ -25,7 +25,7 @@ private enum LumeRuntimeLeaseContext {
 /// Returning/throwing releases only this in-process lease, never process-lifetime authority.
 /// StateStore's internal launch boundary first persists intent and retains the actual child;
 /// its separate ownership fence blocks probes/repair afterward until explicit inspection.
-/// Timeout, cancellation and signals never clear it. The bounded diagnostic remains unwired;
+/// Timeout, cancellation and signals never clear it. Inspection stops at the execution hold,
 /// production provider mutations and fork/restart reconciliation remain blocked by #84/#82.
 ///
 /// Lume writes configuration even for help commands, and a verified app bundle must not be

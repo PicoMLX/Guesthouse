@@ -119,8 +119,7 @@ public actor StateStore {
         try anchor.prepareLumeProbeConfiguration()
     }
 
-    /// Internal fixed-command launch groundwork (MVP-PLAN.md §§3–4). Not wired to XPC,
-    /// the GUI or production mutations. The historical pin still fails strict verification.
+    /// Internal fixed-command launch boundary (MVP-PLAN.md §§3–4).
     /// Returning retains intent and actual authority; separate explicit inspection is required.
     func launchLumeProbe(command: LumeLaunchIntent.Command,
                          coordinator: LumeRuntimeCoordinator = .shared) async throws -> LumeProbeLaunch {
@@ -134,7 +133,7 @@ public actor StateStore {
 
     /// Complete bounded introspection on the existing authority, with one lease spanning all
     /// four steps. Each actual child must be inspected/settled before the next fixed launch.
-    /// No GUI/XPC consumer, candidate pin adoption or production VM mutation is enabled here.
+    /// The service cannot execute even a verified pin until its separate containment review.
     func probeLume(
         coordinator: LumeRuntimeCoordinator = .shared,
         diagnostic: @escaping @Sendable (DiagnosticEvent) -> Void = { _ in }
@@ -150,7 +149,13 @@ public actor StateStore {
         }
     }
 
-    /// Runtime-only reply construction. No native request or GUI consumer is activated here.
+    /// Only the runtime prepares the protected configuration. Lost replies never trigger retries.
+    func inspectRuntime() async -> RuntimeProbeReport {
+        do { try await prepareLumeProbeConfiguration() }
+        catch { return RuntimeProbeReport(failure: LumeProbeReporting.classify(error), diagnostics: []) }
+        return await probeLumeReport()
+    }
+
     func probeLumeReport() async -> RuntimeProbeReport {
         await LumeProbeReporting.capture { diagnostic in
             try await self.probeLume(diagnostic: diagnostic)
@@ -167,6 +172,7 @@ public actor StateStore {
         guard let bundle = try LumeBundle.locate(in: storage) else { throw LumeVerificationError.bundleMissing }
         let verified = try bundle.verify() // Precheck refusal creates no launch intent/effects.
         try Task.checkCancellation()
+        try LumeProbeExecutionPolicy.requireApproval()
         let intent = try recordOwnedLumeLaunch(command: command)
         try Task.checkCancellation()
         // Publication may have taken time. Repeat the complete strict/coherence gate and

@@ -1,6 +1,16 @@
 import GuesthouseCore
 import Synchronization
 
+/// A pin identifies the bundle for inspection. Only a separate containment review
+/// may authorize its exact executable for the four fixed commands (#82, MVP §3).
+enum LumeProbeExecutionPolicy {
+    private static let approvedDigests: Set<String> = []
+
+    static func requireApproval() throws(RuntimeProbeFailure) {
+        guard approvedDigests.contains(LumePin.executableSHA256) else { throw .executionHeld }
+    }
+}
+
 /// Typed report construction only. Reuses DiagnosticLog; no launch/verification authority,
 /// exception-string classifier or second runner/store. Only StateStore supplies production work.
 enum LumeProbeReporting {
@@ -27,6 +37,7 @@ enum LumeProbeReporting {
 
     static func classify(_ error: any Error) -> RuntimeProbeFailure {
         switch error {
+        case RuntimeProbeFailure.executionHeld: .executionHeld
         case LumeVerificationError.bundleMissing: .runtimeMissing
         case LumeVerificationError.insecureBundleLayout: .unsafeStorage
         case is LumeVerificationError: .verificationFailed
